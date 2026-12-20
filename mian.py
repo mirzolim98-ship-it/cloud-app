@@ -1,4 +1,4 @@
-[21.12.2026 4:07] Mirzaolim Mamajonov: import os
+import os
 import asyncio
 import requests
 from google import genai
@@ -9,7 +9,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-app = Flask(name)
+app = Flask(__name__)
 
 HTML = """
 <!DOCTYPE html>
@@ -96,7 +96,7 @@ def create_and_upload():
         client_secret=os.environ.get("YOUTUBE_CLIENT_SECRET"),
     )
     youtube = build("youtube", "v3", credentials=creds)
-[21.12.2026 4:07] Mirzaolim Mamajonov: body = {
+    body = {
         "snippet": {
             "title": title[:95],
             "description": f"{script}\n\n#shorts #koinot #ilmfan #faktlar",
@@ -120,5 +120,5 @@ def index():
             status = f"<b>❌ Xatolik:</b> {e}"
     return render_template_string(HTML, status=status)
 
-if name == "main":
+if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
