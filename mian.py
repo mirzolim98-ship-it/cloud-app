@@ -12,7 +12,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
 app = Flask(__name__)
-LAST_STATUS = "No video created yet. Click the red button!"
+LAST_STATUS = "System ready! Click the red button to test."
 
 HTML = """
 <!DOCTYPE html>
@@ -27,9 +27,9 @@ HTML = """
 </head>
 <body>
   <h2>🚀 Space & Science Auto YouTube</h2>
-  <p>Click the button, wait 40 seconds, then click <b>Check Status</b> below.</p>
+  <p>Automatic scheduler is enabled. You can also trigger a video manually below:</p>
   <form method="post">
-    <button type="submit">🎬 Create & Upload Video to YouTube</button>
+    <button type="submit">🎬 Create & Upload Video Now</button>
   </form>
   <br>
   <a href="/"><button type="button" style="background:#333;">🔄 Check Status</button></a>
@@ -45,15 +45,16 @@ async def make_audio(text, filename):
 def background_task():
     global LAST_STATUS
     try:
-        LAST_STATUS = "⏳ 1/4: Gemini is writing the English script..."
+        LAST_STATUS = "⏳ 1/4: Gemini is writing script, title & SEO tags..."
         client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
         prompt = (
-            "Write a fascinating, viral 30-40 second YouTube Shorts voiceover script in English "
+            "Write a fascinating, viral 25-35 second YouTube Shorts voiceover script in English "
             "about a mind-blowing, lesser-known fact in space, astronomy, nature, or science. "
             "Start with a strong hook in the first 3 seconds. "
             "Reply strictly in this exact format:\n"
             "TITLE: [Catchy YouTube Shorts title with #shorts]\n"
             "QUERY: [1-2 English keywords for stock video search, e.g. space galaxy or black hole]\n"
+            "TAGS: [10 comma-separated English SEO keywords]\n"
             "SCRIPT: [Only the spoken narration text, no stage directions or emojis]"
         )
         response = client.models.generate_content(
@@ -61,36 +62,40 @@ def background_task():
             contents=prompt,
         )
         res = response.text
-        title, query, script = "Mind-Blowing Space Fact #shorts", "space galaxy", ""
+        title, query, tags_str, script = "Mind-Blowing Space Fact #shorts", "space galaxy", "space,science,astronomy,shorts,facts", ""
         for line in res.splitlines():
             if line.startswith("TITLE:"):
                 title = line.replace("TITLE:", "").strip()
             elif line.startswith("QUERY:"):
                 query = line.replace("QUERY:", "").strip()
+            elif line.startswith("TAGS:"):
+                tags_str = line.replace("TAGS:", "").strip()
             elif line.startswith("SCRIPT:"):
                 script = line.replace("SCRIPT:", "").strip()
 
-        LAST_STATUS = "⏳ 2/4: Generating English voiceover & downloading video..."
+        tags_list = [t.strip() for t in tags_str.split(",") if t.strip()][:15]
+
+        LAST_STATUS = "⏳ 2/4: Generating voiceover & downloading video..."
         asyncio.run(make_audio(script, "voice.mp3"))
 
         pix_key = os.environ.get("PIXABAY_API_KEY")
         pix_url = "".join(["https://", "pixabay.com", "/api/videos/"])
         r = requests.get(pix_url, params={"key": pix_key, "q": query, "per_page": 3}).json()
-        video_url = r["hits"][0]["videos"]["small"]["url"]
+        video_url = r["hits"][0]["videos"]["tiny"]["url"]
         with open("bg.mp4", "wb") as f:
             f.write(requests.get(video_url).content)
 
-        LAST_STATUS = "⏳ 3/4: Rendering vertical Short video..."
+        LAST_STATUS = "⏳ 3/4: Rendering vertical Short video (low RAM mode)..."
         ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
         cmd = [
-            ffmpeg_exe, "-y", "-stream_loop", "-1", "-i", "bg.mp4",
-            "-i", "voice.mp3", "-vf", "crop=ih*9/16:ih",
-            "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
-            "-shortest", "short.mp4"
+            ffmpeg_exe, "-y", "-threads", "1", "-stream_loop", "-1", "-i", "bg.mp4",
+            "-i", "voice.mp3", "-vf", "scale=-2:640,crop=ih*9/16:ih",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+            "-c:a", "aac", "-b:a", "96k", "-shortest", "short.mp4"
         ]
         subprocess.run(cmd, check=True)
 
-        LAST_STATUS = "⏳ 4/4: Uploading to your YouTube channel..."
+        LAST_STATUS = "⏳ 4/4: Uploading to YouTube with SEO tags..."
         token_url = "".join(["https://", "oauth2.", "googleapis.com", "/token"])
         creds = Credentials(
             token=None,
@@ -104,6 +109,7 @@ def background_task():
             "snippet": {
                 "title": title[:95],
                 "description": f"{script}\n\n#shorts #space #science #astronomy #facts",
+                "tags": tags_list,
                 "categoryId": "28"
             },
             "status": {"privacyStatus": "public"}
@@ -112,7 +118,7 @@ def background_task():
         req = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
         resp = req.execute()
         yt_link = "".join(["https://", "youtube.com", "/shorts/", resp["id"]])
-        LAST_STATUS = f"<b>✅ Successfully uploaded!</b><br>Title: {title}<br>Link: <a href='{yt_link}' target='_blank'>Watch on YouTube</a>"
+        LAST_STATUS = f"<b>✅ Successfully uploaded!</b><br>Title: {title}<br>Tags: {', '.join(tags_list[:5])}...<br>Link: <a href='{yt_link}' target='_blank'>Watch on YouTube</a>"
     except Exception as e:
         LAST_STATUS = f"<b>❌ Error:</b> {e}"
 
@@ -120,9 +126,16 @@ def background_task():
 def index():
     global LAST_STATUS
     if request.method == "POST":
-        LAST_STATUS = "⏳ Process started... Wait 40 seconds and click 'Check Status'."
+        LAST_STATUS = "⏳ Process started..."
         threading.Thread(target=background_task).start()
     return render_template_string(HTML, status=LAST_STATUS)
+
+@app.route("/auto", methods=["GET", "POST"])
+def auto_trigger():
+    global LAST_STATUS
+    LAST_STATUS = "⏳ Auto-scheduled upload started..."
+    threading.Thread(target=background_task).start()
+    return "OK - Auto video started", 200
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
