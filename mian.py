@@ -1,7 +1,7 @@
-import os
+[21.12.2026 4:07] Mirzaolim Mamajonov: import os
 import asyncio
 import requests
-import anthropic
+from google import genai
 import edge_tts
 from flask import Flask, request, render_template_string
 from moviepy.editor import VideoFileClip, AudioFileClip
@@ -9,7 +9,7 @@ from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-app = Flask(__name__)
+app = Flask(name)
 
 HTML = """
 <!DOCTYPE html>
@@ -24,7 +24,7 @@ HTML = """
 </head>
 <body>
   <h2>🚀 Koinot va Ilm-fan Auto YouTube</h2>
-  <p>Tugmani bosing — Claude ssenariy yozadi, video yig'iladi va YouTube kanalingizga yuklanadi (1-2 daqiqa kuting).</p>
+  <p>Tugmani bosing — Gemini ssenariy yozadi, video yig'iladi va YouTube kanalingizga yuklanadi (1-2 daqiqa kuting).</p>
   <form method="post">
     <button type="submit">🎬 Video yaratish va YouTube'ga yuklash</button>
   </form>
@@ -38,7 +38,7 @@ async def make_audio(text, filename):
     await communicate.save(filename)
 
 def create_and_upload():
-    client = anthropic.Anthropic(api_key=os.environ.get("CLAUDE_API_KEY"))
+    client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
     prompt = (
         "Koinot, tabiat yoki ilm-fan haqida 1 ta hayratlanarli, kam ma'lum bo'lgan fakt asosida "
         "YouTube Shorts uchun 35-45 soniyalik o'zbek tilida ssenariy yoz. "
@@ -47,12 +47,11 @@ def create_and_upload():
         "QUERY: [Pixabay uchun 1-2 ta inglizcha kalit so'z, masalan: space galaxy yoki ocean nature]\n"
         "SCRIPT: [Faqat diktor o'qiydigan matn, hech qanday izohsiz]"
     )
-    msg = client.messages.create(
-        model="claude-3-5-sonnet-latest",
-        max_tokens=600,
-        messages=[{"role": "user", "content": prompt}]
+    response = client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=prompt,
     )
-    res = msg.content[0].text
+    res = response.text
     title, query, script = "Koinot Sirlari #shorts", "space galaxy", ""
     for line in res.splitlines():
         if line.startswith("TITLE:"):
@@ -97,7 +96,7 @@ def create_and_upload():
         client_secret=os.environ.get("YOUTUBE_CLIENT_SECRET"),
     )
     youtube = build("youtube", "v3", credentials=creds)
-    body = {
+[21.12.2026 4:07] Mirzaolim Mamajonov: body = {
         "snippet": {
             "title": title[:95],
             "description": f"{script}\n\n#shorts #koinot #ilmfan #faktlar",
@@ -121,5 +120,5 @@ def index():
             status = f"<b>❌ Xatolik:</b> {e}"
     return render_template_string(HTML, status=status)
 
-if __name__ == "__main__":
+if name == "main":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
