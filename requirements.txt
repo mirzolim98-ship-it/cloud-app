@@ -3,6 +3,6 @@ google-genai
 gunicorn
 requests
 edge-tts
-moviepy==1.0.3
+imageio-ffmpeg
 google-api-python-client
 google-auth-oauthlib
