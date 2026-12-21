@@ -6,6 +6,7 @@ import requests
 import imageio_ffmpeg
 from google import genai
 import edge_tts
+from gtts import gTTS
 from flask import Flask, request, render_template_string
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -38,9 +39,16 @@ HTML = """
 </html>
 """
 
-async def make_audio(text, filename):
+async def _edge_audio(text, filename):
     communicate = edge_tts.Communicate(text, "en-US-AndrewNeural")
     await communicate.save(filename)
+
+def make_audio(text, filename):
+    try:
+        asyncio.run(_edge_audio(text, filename))
+    except Exception:
+        tts = gTTS(text=text, lang="en", slow=False)
+        tts.save(filename)
 
 def background_task():
     global LAST_STATUS
@@ -76,7 +84,7 @@ def background_task():
         tags_list = [t.strip() for t in tags_str.split(",") if t.strip()][:15]
 
         LAST_STATUS = "⏳ 2/4: Generating voiceover & downloading video..."
-        asyncio.run(make_audio(script, "voice.mp3"))
+        make_audio(script, "voice.mp3")
 
         pix_key = os.environ.get("PIXABAY_API_KEY")
         pix_url = "".join(["https://", "pixabay.com", "/api/videos/"])
@@ -85,7 +93,7 @@ def background_task():
         with open("bg.mp4", "wb") as f:
             f.write(requests.get(video_url).content)
 
-        LAST_STATUS = "⏳ 3/4: Rendering vertical Short video (low RAM mode)..."
+        LAST_STATUS = "⏳ 3/4: Rendering vertical Short video..."
         ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
         cmd = [
             ffmpeg_exe, "-y", "-threads", "1", "-stream_loop", "-1", "-i", "bg.mp4",
