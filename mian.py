@@ -61,7 +61,7 @@ def background_task():
             "Start with a strong hook in the first 3 seconds. "
             "Reply strictly in this exact format:\n"
             "TITLE: [Catchy YouTube Shorts title with #shorts]\n"
-            "QUERY: [1-2 English keywords for stock video search, e.g. space galaxy or black hole]\n"
+            "QUERY: [1 simple English word for stock video search, e.g. space or galaxy or stars]\n"
             "TAGS: [10 comma-separated English SEO keywords]\n"
             "SCRIPT: [Only the spoken narration text, no stage directions or emojis]"
         )
@@ -70,7 +70,7 @@ def background_task():
             contents=prompt,
         )
         res = response.text
-        title, query, tags_str, script = "Mind-Blowing Space Fact #shorts", "space galaxy", "space,science,astronomy,shorts,facts", ""
+        title, query, tags_str, script = "Mind-Blowing Space Fact #shorts", "space", "space,science,astronomy,shorts,facts", ""
         for line in res.splitlines():
             if line.startswith("TITLE:"):
                 title = line.replace("TITLE:", "").strip()
@@ -86,12 +86,18 @@ def background_task():
         LAST_STATUS = "⏳ 2/4: Generating voiceover & downloading video..."
         make_audio(script, "voice.mp3")
 
-        pix_key = os.environ.get("PIXABAY_API_KEY")
+        pix_key = os.environ.get("PIXABAY_API_KEY", "").strip()
         pix_url = "".join(["https://", "pixabay.com", "/api/videos/"])
-        r = requests.get(pix_url, params={"key": pix_key, "q": query, "per_page": 3}).json()
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        resp_pix = requests.get(pix_url, params={"key": pix_key, "q": query, "per_page": 3}, headers=headers, timeout=15)
+        if resp_pix.status_code != 200 or not resp_pix.text.strip().startswith("{"):
+            raise Exception(f"Pixabay error ({resp_pix.status_code}): {resp_pix.text[:120]}")
+        r = resp_pix.json()
+        if not r.get("hits"):
+            r = requests.get(pix_url, params={"key": pix_key, "q": "space", "per_page": 3}, headers=headers, timeout=15).json()
         video_url = r["hits"][0]["videos"]["tiny"]["url"]
         with open("bg.mp4", "wb") as f:
-            f.write(requests.get(video_url).content)
+            f.write(requests.get(video_url, headers=headers, timeout=30).content)
 
         LAST_STATUS = "⏳ 3/4: Rendering vertical Short video..."
         ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
