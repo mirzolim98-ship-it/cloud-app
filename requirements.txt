@@ -3,6 +3,7 @@ google-genai
 gunicorn
 requests
 edge-tts
+gTTS
 imageio-ffmpeg
 google-api-python-client
 google-auth-oauthlib
